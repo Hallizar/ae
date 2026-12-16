@@ -1,4 +1,4 @@
-import { pipeline } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.1';
+import { pipeline, RawImage } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.1';
 
 const MODEL_ID = 'onnx-community/BEN2-ONNX';
 let modelPromise = null;
@@ -153,9 +153,8 @@ self.onmessage = async (event) => {
   try {
     const segmenter = await getModel();
     send('status', { id, message: 'Выделяю товар моделью BEN2…' });
-    const input = await createImageBitmap(blob);
+    const input = await RawImage.fromBlob(blob);
     const output = await segmenter(input);
-    input.close();
     const modelImage = Array.isArray(output) ? output[0] : output;
     if (!modelImage || typeof modelImage.toCanvas !== 'function') {
       throw new Error('BEN2 вернула результат в неизвестном формате.');
