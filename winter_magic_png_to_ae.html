@@ -1,157 +1,48 @@
 <!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Winter Magic — PNG to After Effects</title>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Winter Magic 2.0 — PNG FX Studio</title>
 <style>
-:root{color-scheme:dark;--bg:#090d18;--panel:#111a2b;--line:#263650;--gold:#f6d98b;--ice:#a9eaff;--muted:#9aabc4}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#26395b 0,#0b1221 48%,#070b13 100%);color:#edf4ff;font:14px/1.45 Inter,Segoe UI,Arial,sans-serif}
-main{max-width:1180px;margin:auto;padding:28px 22px 40px}.top{display:flex;justify-content:space-between;align-items:end;gap:20px;margin-bottom:20px}
-h1{font-size:27px;letter-spacing:.02em;margin:0 0 5px}.sub{color:var(--muted);margin:0}.tag{border:1px solid #695b3a;color:var(--gold);padding:7px 11px;border-radius:20px;white-space:nowrap}
-.layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(290px,.85fr);gap:18px}
-.panel{background:linear-gradient(145deg,#141f33ed,#0d1524ed);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 50px #0005;overflow:hidden}
-.preview-head{padding:14px 17px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;color:var(--muted)}
-.stage{min-height:470px;display:grid;place-items:center;padding:24px;position:relative;background-color:#0a1020;background-image:linear-gradient(45deg,#162137 25%,transparent 25%),linear-gradient(-45deg,#162137 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#162137 75%),linear-gradient(-45deg,transparent 75%,#162137 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0}
-canvas{display:block;max-width:100%;max-height:620px;width:auto;height:auto;object-fit:contain;filter:drop-shadow(0 10px 24px #0008)}
-.empty{position:absolute;text-align:center;color:#8fa3c0;pointer-events:none}.empty strong{display:block;color:#e8f1ff;font-size:16px;margin:9px}
-.drop{border:1px dashed #5c7395;border-radius:14px;padding:17px 22px;background:#17243a99;display:inline-block}
-.side{padding:17px}.side h2{font-size:15px;margin:0 0 13px;color:#eaf2ff}.upload{display:block;border:1px dashed #6682a9;border-radius:12px;padding:15px;text-align:center;cursor:pointer;background:#17243a;margin-bottom:17px}.upload:hover{border-color:var(--ice);background:#1b2b45}.upload input{display:none}
-.field{margin:13px 0}.field label{display:flex;justify-content:space-between;color:#c5d2e6;margin-bottom:7px}.field output{color:var(--gold);font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#e8c879}
-select{width:100%;padding:10px;border-radius:9px;border:1px solid var(--line);background:#0b1423;color:#edf4ff}
-.buttons{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:18px}.btn{border:1px solid #52698b;background:#1a2a43;color:#f2f7ff;border-radius:10px;padding:11px 12px;cursor:pointer;font-weight:600}.btn.primary{background:linear-gradient(110deg,#b38a43,#e5c779);color:#17120a;border:0}.btn:disabled{opacity:.4;cursor:not-allowed}
-.note{font-size:12px;color:var(--muted);margin-top:14px}.status{margin-top:12px;color:var(--ice);min-height:18px;font-size:12px}.timeline{display:flex;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid var(--line)}.timeline button{background:#1a2940;color:white;border:1px solid #344a68;border-radius:8px;padding:7px 12px;cursor:pointer}.timeline input{flex:1;accent-color:#e5c779}
-@media(max-width:800px){.layout{grid-template-columns:1fr}.stage{min-height:340px}.top{align-items:start;flex-direction:column}}
-</style>
-</head>
-<body>
-<main>
- <div class="top"><div><h1>✦ Winter Magic</h1><p class="sub">Волшебное появление и исчезновение PNG · экспорт для After Effects</p></div><div class="tag">ALPHA CHANNEL · AE READY</div></div>
- <div class="layout">
-  <section class="panel">
-   <div class="preview-head"><span>ПРЕДПРОСМОТР</span><span id="dimensions">PNG не загружен</span></div>
-   <div class="stage" id="stage">
-    <canvas id="view" width="800" height="600"></canvas>
-    <div class="empty" id="empty"><div class="drop">✧ Перетащите PNG сюда</div><strong>или выберите файл справа</strong><span>Прозрачность будет сохранена</span></div>
-   </div>
-   <div class="timeline"><button id="play">Ⅱ Пауза</button><input id="scrub" type="range" min="0" max="1000" value="0"><span id="time">0.0 s</span></div>
-  </section>
-  <aside class="panel side">
-   <h2>ИЗОБРАЖЕНИЕ</h2>
-   <label class="upload">✧ Загрузить PNG<input id="file" type="file" accept="image/png"></label>
-   <h2>АНИМАЦИЯ</h2>
-   <div class="field"><label>Длительность <output id="durVal">3.0 s</output></label><input id="duration" type="range" min="1" max="8" step=".5" value="3"></div>
-   <div class="field"><label>Частота кадров <output id="fpsVal">30 fps</output></label><input id="fps" type="range" min="12" max="60" step="1" value="30"></div>
-   <div class="field"><label>Сила волшебства <output id="magicVal">75%</output></label><input id="magic" type="range" min="0" max="100" value="75"></div>
-   <div class="field"><label>Размер изображения <output id="scaleVal">100%</output></label><input id="scale" type="range" min="25" max="150" value="100"></div>
-   <div class="field"><label>Характер эффекта</label><select id="style"><option value="snow">Снежное сияние</option><option value="gold">Золотая пыль</option><option value="ice">Ледяное мерцание</option></select></div>
-   <div class="buttons"><button class="btn" id="reset">Сбросить</button><button class="btn primary" id="export" disabled>Экспорт для AE ↗</button></div>
-   <div class="status" id="status"></div>
-   <p class="note">Экспорт создаёт ZIP с прозрачной PNG-последовательностью и JSX-скриптом для After Effects. HTML сам по себе не импортируется в AE как анимированный слой.</p>
-  </aside>
- </div>
-</main>
+:root{color-scheme:dark;--bg:#080d18;--panel:#111b2c;--panel2:#0c1422;--line:#293b57;--gold:#e9c77c;--ice:#9ce7ff;--muted:#91a5c1;--text:#eef5ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -25%,#263d61 0,#0b1424 48%,#070b13 100%);color:var(--text);font:14px/1.45 Inter,Segoe UI,Arial,sans-serif}button,input,select{font:inherit}main{max-width:1450px;margin:auto;padding:24px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;gap:15px}h1{font-size:26px;margin:0 0 4px;letter-spacing:.03em}.sub{color:var(--muted);margin:0}.tag{border:1px solid #6b5b39;color:var(--gold);border-radius:20px;padding:7px 12px;font-size:11px;letter-spacing:.1em}.layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(340px,.9fr);gap:16px}.panel{background:linear-gradient(145deg,#142139ed,#0d1626ed);border:1px solid var(--line);border-radius:15px;overflow:hidden;box-shadow:0 16px 45px #0005}.bar{display:flex;justify-content:space-between;padding:12px 15px;border-bottom:1px solid var(--line);color:var(--muted);font-size:11px;letter-spacing:.12em}.stage{min-height:470px;display:grid;place-items:center;position:relative;padding:20px;background-color:#0a1020;background-image:linear-gradient(45deg,#162137 25%,transparent 25%),linear-gradient(-45deg,#162137 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#162137 75%),linear-gradient(-45deg,transparent 75%,#162137 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0}.stage canvas{max-width:100%;max-height:620px;width:auto;height:auto;object-fit:contain;filter:drop-shadow(0 10px 24px #0008)}.empty{position:absolute;text-align:center;color:#8fa3c0;pointer-events:none}.empty b{display:block;color:#e8f1ff;margin:9px}.drop{display:inline-block;padding:16px 22px;border:1px dashed #6682a9;border-radius:12px;background:#17243a99}.transport{display:flex;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid var(--line)}.transport button,.btn{border:1px solid #425a7d;background:#1a2a43;color:#f2f7ff;border-radius:9px;padding:9px 12px;cursor:pointer}.transport input{flex:1;accent-color:var(--gold)}.side{padding:15px}.section-title{font-size:12px;color:#dce9fb;letter-spacing:.1em;margin:4px 0 11px}.upload{display:block;text-align:center;padding:13px;border:1px dashed #6682a9;border-radius:10px;background:#17243a;cursor:pointer;margin-bottom:15px}.upload input{display:none}.muted{color:var(--muted);font-size:12px}.row{display:flex;align-items:center;justify-content:space-between;gap:10px}.field{margin:11px 0}.field label{display:flex;justify-content:space-between;color:#c5d2e6;margin-bottom:6px;font-size:12px}.field output{color:var(--gold);font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:#e8c879}select,input[type=color],input[type=number]{background:#0b1423;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px}select{width:100%}.effects-head{display:flex;justify-content:space-between;align-items:center;margin:17px 0 9px}.effects-list{display:grid;gap:7px}.effect{border:1px solid #2c405e;background:#101b2d;border-radius:10px;padding:9px}.effect.active{border-color:#b89a5c;box-shadow:inset 0 0 0 1px #b89a5c33}.effect-top{display:flex;align-items:center;gap:8px}.effect-top strong{flex:1;font-size:12px}.effect-top input{accent-color:var(--gold)}.effect small{color:var(--muted)}.effect-settings{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:9px}.effect-settings label{font-size:10px;color:var(--muted);display:grid;gap:4px}.effect-settings input[type=range]{min-width:0}.effect-settings input[type=color]{height:28px;width:100%;padding:2px}.effect-settings select{font-size:11px;padding:6px}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:15px}.primary{background:linear-gradient(110deg,#b38a43,#e5c779);color:#17120a;border:0;font-weight:700}.btn:disabled{opacity:.4;cursor:not-allowed}.status{min-height:18px;color:var(--ice);font-size:12px;margin-top:10px}.note{font-size:11px;color:var(--muted);margin-top:12px}.timeline{margin-top:16px}.timeline-track{height:9px;border-radius:9px;background:#08111e;position:relative;overflow:hidden}.timeline-fill{height:100%;background:linear-gradient(90deg,#6bb8d7,#e9c77c);width:0}.effect-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.chip{font-size:10px;padding:4px 7px;border-radius:5px;background:#263a56;color:#cfe2fa}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.checkbox{display:flex;align-items:center;gap:7px;color:#c5d2e6;font-size:12px}.checkbox input{accent-color:var(--gold)}@media(max-width:900px){.layout{grid-template-columns:1fr}.stage{min-height:340px}}@media(max-width:560px){main{padding:12px}.top{align-items:flex-start;flex-direction:column}.stage{min-height:280px}.effect-settings{grid-template-columns:1fr 1fr}}
+</style></head><body><main>
+<header class="top"><div><h1>✦ WINTER MAGIC <span style="color:#e9c77c">2.0</span></h1><p class="sub">PNG FX Studio · независимые эффекты · прозрачный экспорт в After Effects</p></div><div class="tag">ALPHA AWARE · AE READY</div></header>
+<div class="layout"><section class="panel"><div class="bar"><span>ПРЕДПРОСМОТР</span><span id="dims">PNG НЕ ЗАГРУЖЕН</span></div><div class="stage" id="stage"><canvas id="view" width="800" height="600"></canvas><div class="empty" id="empty"><div class="drop">✧ Перетащите PNG сюда</div><b>или загрузите изображение справа</b><span>Альфа-канал будет сохранён</span></div></div><div class="transport"><button id="play">Ⅱ Пауза</button><input id="scrub" type="range" min="0" max="1000" value="0"><span id="clock">0.00 s</span></div></section>
+<aside class="panel side"><div class="section-title">ИЗОБРАЖЕНИЕ</div><label class="upload">✧ Загрузить PNG<input id="file" type="file" accept="image/png"></label><div class="two"><div class="field"><label>Длительность</label><input id="duration" type="number" min="1" max="20" value="4"></div><div class="field"><label>FPS</label><select id="fps"><option>24</option><option selected>30</option><option>60</option></select></div></div>
+<div class="field"><label>Масштаб <output id="scaleOut">100%</output></label><input id="scale" type="range" min="25" max="150" value="100"></div><div class="field"><label>Общая интенсивность <output id="powerOut">100%</output></label><input id="power" type="range" min="0" max="150" value="100"></div>
+<div class="effects-head"><div class="section-title" style="margin:0">СТЕК ЭФФЕКТОВ</div><select id="addEffect" style="width:auto"><option value="">＋ Добавить эффект</option><option value="light">Полоса света</option><option value="gold">Золотая пыль</option><option value="snow">Снежинки</option><option value="stars">Звёзды</option><option value="vortex">Волшебный вихрь</option><option value="fog">Волшебный туман</option><option value="ice">Ледяная кристаллизация</option><option value="ring">Магический круг</option></select></div><div class="effects-list" id="effects"></div>
+<div class="timeline"><div class="row"><span class="section-title" style="margin:0">ВРЕМЕННАЯ ШКАЛА</span><span class="muted" id="frameInfo">0 кадров</span></div><div class="timeline-track"><div class="timeline-fill" id="trackFill"></div></div><div class="effect-chips" id="chips"></div></div>
+<div class="actions"><button class="btn" id="reset">Сбросить</button><button class="btn primary" id="export" disabled>Экспорт ZIP для AE ↗</button></div><div class="status" id="status"></div><p class="note">Полоса света создаётся отдельным слоем и маскируется альфа-каналом исходного PNG: прозрачные поля не подсвечиваются. Экспорт — PNG sequence с alpha, JSX и README.</p></aside></div></main>
 <script>
-(()=>{
-const $=id=>document.getElementById(id), view=$('view'),ctx=view.getContext('2d');
-let img=null,playing=true,started=performance.now(),pausedAt=0,raf=0;
-const opts=()=>({duration:+$('duration').value,fps:+$('fps').value,magic:+$('magic').value/100,scale:+$('scale').value/100,style:$('style').value});
-const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
-const smooth=t=>{t=clamp(t);return t*t*(3-2*t)};
-function hash(n){let x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)}
-function envelope(t){ // плавное проявление, удержание, растворение
- const a=smooth(t/.24),b=1-smooth((t-.72)/.28);
- return clamp(Math.min(a,b));
-}
-function draw(t){
- const o=opts(),w=view.width,h=view.height;ctx.clearRect(0,0,w,h);
- if(!img)return;
- const p=envelope(t),fade=smooth(t/.24),end=smooth((t-.72)/.28),magic=o.magic;
- const iw=img.naturalWidth*o.scale,ih=img.naturalHeight*o.scale;
- const x=(w-iw)/2,y=(h-ih)/2;
- // сияние под объектом
- if(magic>.01&&p>0){
-  ctx.save();ctx.globalAlpha=(.15+.28*Math.sin(t*18)**2)*p*magic;
-  const g=ctx.createRadialGradient(w/2,h/2,Math.min(iw,ih)*.12,w/2,h/2,Math.max(iw,ih)*.8);
-  const hue=o.style==='gold'?'#ffd77b':o.style==='ice'?'#8beaff':'#d9f4ff';
-  g.addColorStop(0,hue);g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);ctx.restore();
- }
- // появление через мерцающий световой слой
- ctx.save();ctx.globalAlpha=p;
- ctx.globalCompositeOperation='source-over';ctx.drawImage(img,x,y,iw,ih);
- ctx.restore();
- // блестящая обводка-ореол вокруг области изображения
- if(magic>.01){
-  const count=85;
-  for(let i=0;i<count;i++){
-   const seed=i+1,ang=hash(seed*4)*Math.PI*2;
-   const radius=.45+hash(seed*7)*.55;
-   const px=w/2+Math.cos(ang)*iw*.58*radius;
-   const py=h/2+Math.sin(ang)*ih*.58*radius;
-   const phase=(t*1.35+hash(seed*9))%1;
-   const appear=smooth(phase/.22)*(1-smooth((phase-.68)/.32));
-   const size=(1+hash(seed*3)*3.5)*(0.35+magic)*(.5+appear);
-   const alpha=(.15+.8*appear)*magic*(.25+.75*p);
-   const col=o.style==='gold'?'#ffe3a0':o.style==='ice'?'#a9f1ff':'#f1fbff';
-   ctx.save();ctx.globalAlpha=alpha;ctx.translate(px,py);ctx.rotate(t*1.8+seed);
-   ctx.shadowColor=col;ctx.shadowBlur=8+size*3;ctx.fillStyle=col;
-   ctx.beginPath();ctx.moveTo(0,-size*2.7);ctx.lineTo(size*.55,0);ctx.lineTo(0,size*2.7);ctx.lineTo(-size*.55,0);ctx.closePath();ctx.fill();
-   ctx.beginPath();ctx.arc(0,0,size*.45,0,Math.PI*2);ctx.fill();ctx.restore();
-  }
- }
- // золотисто-ледяной пробегающий блик в начале и конце
- if(magic>.1){
-  const sweep= t<.34 ? t/.34 : t>.72 ? (t-.72)/.28 : -1;
-  if(sweep>=0){
-   ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=magic*(t<.34?1-end:1)*.65;
-   ctx.translate(x,y);ctx.beginPath();ctx.rect(0,0,iw,ih);ctx.clip();
-   const sx=(-iw*.5+sweep*iw*2);
-   const grad=ctx.createLinearGradient(sx-70,0,sx+70,0);
-   grad.addColorStop(0,'transparent');grad.addColorStop(.5,o.style==='gold'?'#ffe4a0':'#d9f8ff');grad.addColorStop(1,'transparent');
-   ctx.fillStyle=grad;ctx.fillRect(sx-70,0,140,ih);ctx.restore();
-  }
- }
-}
-function tick(now){if(!playing)return;const o=opts(),t=((now-started)/1000)%o.duration;draw(t/o.duration);$('scrub').value=Math.round(t/o.duration*1000);$('time').textContent=t.toFixed(1)+' s';raf=requestAnimationFrame(tick)}
-function load(file){if(!file)return;if(file.type!=='image/png'){alert('Пожалуйста, выберите PNG.');return}const url=URL.createObjectURL(file),im=new Image();im.onload=()=>{img=im;view.width=im.naturalWidth;view.height=im.naturalHeight;$('dimensions').textContent=im.naturalWidth+' × '+im.naturalHeight;$('empty').style.display='none';$('export').disabled=false;started=performance.now();draw(0)};im.src=url}
-$('file').onchange=e=>load(e.target.files[0]);
-$('stage').ondragover=e=>{e.preventDefault();$('stage').style.outline='2px solid #a9eaff'};
-$('stage').ondragleave=()=> $('stage').style.outline='';
-$('stage').ondrop=e=>{e.preventDefault();$('stage').style.outline='';load(e.dataTransfer.files[0])};
-['duration','fps','magic','scale'].forEach(id=>$(id).oninput=()=>{const v=opts();$('durVal').textContent=v.duration.toFixed(1)+' s';$('fpsVal').textContent=v.fps+' fps';$('magicVal').textContent=Math.round(v.magic*100)+'%';$('scaleVal').textContent=Math.round(v.scale*100)+'%';draw(0)});
-$('style').onchange=()=>draw(0);
-$('play').onclick=()=>{playing=!playing;if(playing){started=performance.now()-pausedAt*1000;raf=requestAnimationFrame(tick);$('play').textContent='Ⅱ Пауза'}else{cancelAnimationFrame(raf);pausedAt=((performance.now()-started)/1000)%opts().duration;draw(pausedAt/opts().duration);$('play').textContent='▶ Играть'}};
-$('scrub').oninput=e=>{playing=false;cancelAnimationFrame(raf);pausedAt=+e.target.value/1000*opts().duration;draw(+e.target.value/1000);$('time').textContent=pausedAt.toFixed(1)+' s';$('play').textContent='▶ Играть'};
-$('reset').onclick=()=>{ $('duration').value=3;$('fps').value=30;$('magic').value=75;$('scale').value=100;$('style').value='snow';['duration','fps','magic','scale'].forEach(id=>$(id).oninput());draw(0)};
-function crc32(data){let c=-1;for(let i=0;i<data.length;i++){c^=data[i];for(let j=0;j<8;j++)c=(c>>>1)^(-(c&1)&0xedb88320)}return(c^-1)>>>0}
-function u16(n){return [n&255,(n>>>8)&255]}function u32(n){return [n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255]}
-function join(parts){const size=parts.reduce((n,p)=>n+p.length,0),out=new Uint8Array(size);let at=0;for(const part of parts){out.set(part,at);at+=part.length}return out}
-function zipStore(files){
- const enc=new TextEncoder(),locals=[],centrals=[];let offset=0;
- for(const f of files){const name=enc.encode(f.name),data=f.data instanceof Uint8Array?f.data:new Uint8Array(f.data),crc=crc32(data);
-  const local=join([new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0)]),name,data]);locals.push(local);
-  const central=join([new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset)]),name]);centrals.push(central);offset+=local.length;
- }
- const csize=centrals.reduce((a,b)=>a+b.length,0),end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(csize),...u32(offset),...u16(0)]);
- return new Blob([...locals,...centrals,end],{type:'application/zip'});
-}
-$('export').onclick=async()=>{
- if(!img)return;const o=opts(),btn=$('export');btn.disabled=true;
- try{
-  const total=Math.round(o.duration*o.fps),frames=[];
-  for(let i=0;i<total;i++){
-   draw(i/total);const blob=await new Promise(r=>view.toBlob(r,'image/png'));
-   frames.push({name:'WinterMagic/frame_'+String(i+1).padStart(4,'0')+'.png',data:new Uint8Array(await blob.arrayBuffer())});
-   if(i%5===0){$('status').textContent=`Рендер кадров: ${i+1} / ${total}`;await new Promise(r=>setTimeout(r,0))}
-  }
-  const jsx=`// Winter Magic — import PNG sequence into After Effects\n(function(){\n app.beginUndoGroup('Import Winter Magic sequence');\n var folder = Folder.selectDialog('Выберите распакованную папку WinterMagic');\n if(folder){ var first = new File(folder.fsName + '/frame_0001.png');\n var io = new ImportOptions(first); io.sequence = true; io.forceAlphabetical = true;\n var footage = app.project.importFile(io);\n var comp = app.project.items.addComp('Winter Magic', footage.width, footage.height, 1, ${o.duration}, ${o.fps});\n var layer = comp.layers.add(footage); layer.startTime = 0;\n } app.endUndoGroup();\n})();`;
-  frames.push({name:'WinterMagic/Import_WinterMagic_to_AE.jsx',data:new TextEncoder().encode(jsx)});
-  frames.push({name:'WinterMagic/README.txt',data:new TextEncoder().encode('1. Распакуйте ZIP.\\n2. В After Effects выберите File > Scripts > Run Script File... и укажите Import_WinterMagic_to_AE.jsx.\\n3. Выберите распакованную папку WinterMagic.\\nPNG-последовательность содержит прозрачный alpha-канал.\\n')});
-  const zip=zipStore(frames),url=URL.createObjectURL(zip),a=document.createElement('a');a.href=url;a.download='WinterMagic_AE_PNG_Sequence.zip';a.click();URL.revokeObjectURL(url);$('status').textContent=`Готово: ${total} PNG-кадров · ${o.fps} fps · alpha сохранён.`;
- }catch(err){console.error(err);$('status').textContent='Ошибка экспорта: '+err.message}
- btn.disabled=false;draw(0);
-};
-function loop(){if(playing){tick(performance.now())}}raf=requestAnimationFrame(loop);
+(()=>{'use strict';
+const $=id=>document.getElementById(id),canvas=$('view'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+let image=null,playing=true,start=performance.now(),paused=0,raf=0,fx=[],nextId=1,baseCanvas=document.createElement('canvas'),baseCtx=baseCanvas.getContext('2d'),alphaCanvas=document.createElement('canvas'),alphaCtx=alphaCanvas.getContext('2d');
+const defs={light:{name:'Полоса света',icon:'✧',color:'#b9f4ff',width:24,soft:65,angle:0,blend:'screen'},gold:{name:'Золотая пыль',icon:'✦',color:'#ffd783',amount:90,size:100,angle:0,blend:'lighter'},snow:{name:'Снежинки',icon:'❄',color:'#e4f8ff',amount:65,size:100,angle:0,blend:'screen'},stars:{name:'Звёздное сияние',icon:'✧',color:'#fff2bd',amount:55,size:100,angle:0,blend:'screen'},vortex:{name:'Волшебный вихрь',icon:'◌',color:'#b9a5ff',amount:70,size:100,angle:0,blend:'screen'},fog:{name:'Волшебный туман',icon:'☁',color:'#a9dfff',amount:55,size:100,angle:0,blend:'screen'},ice:{name:'Ледяная кристаллизация',icon:'❆',color:'#9ceaff',amount:70,size:100,angle:0,blend:'screen'},ring:{name:'Магический круг',icon:'◎',color:'#f5d58b',amount:65,size:100,angle:0,blend:'screen'}};
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),smooth=t=>{t=clamp(t);return t*t*(3-2*t)},rand=n=>{let x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)},dur=()=>Math.max(1,Math.min(20,+$('duration').value||4)),fps=()=>+$('fps').value;
+function defaults(){return {id:nextId++,type:'light',on:true,start:0,end:100,intensity:80,color:defs.light.color,width:24,soft:65,angle:0,amount:90,size:100,blend:'screen'}} 
+function add(type){if(!defs[type])return;let f=defaults();f.type=type;f.color=defs[type].color;f.width=defs[type].width||24;f.soft=defs[type].soft||65;f.amount=defs[type].amount||70;f.size=defs[type].size||100;f.blend=defs[type].blend||'screen';fx.push(f);renderControls();draw(current());}
+function current(){return playing?(((performance.now()-start)/1000)%dur())/dur():paused/dur()}
+function effectProgress(f,t){let a=f.start/100,b=f.end/100;if(b<=a)b=a+.01;return smooth((t-a)/(b-a))*(1-smooth((t-(a+(b-a)*.78))/((b-a)*.22)));}
+function controls(){ $('scaleOut').textContent=$('scale').value+'%';$('powerOut').textContent=$('power').value+'%';$('frameInfo').textContent=Math.round(dur()*fps())+' кадров';}
+function renderControls(){const host=$('effects');host.innerHTML='';fx.forEach(f=>{let d=defs[f.type],el=document.createElement('div');el.className='effect';el.innerHTML='<div class="effect-top"><input type="checkbox" '+(f.on?'checked':'')+' data-k="on"><strong>'+d.icon+' '+d.name+'</strong><small>↕</small><button class="btn" data-act="up" title="Выше">↑</button><button class="btn" data-act="down" title="Ниже">↓</button><button class="btn" data-act="del" title="Удалить">×</button></div><div class="effect-settings"><label>Начало, %<input type="range" min="0" max="95" value="'+f.start+'" data-k="start"></label><label>Конец, %<input type="range" min="5" max="100" value="'+f.end+'" data-k="end"></label><label>Интенсивность <output>'+f.intensity+'%</output><input type="range" min="0" max="150" value="'+f.intensity+'" data-k="intensity"></label><label>Цвет<input type="color" value="'+f.color+'" data-k="color"></label>'+ (f.type==='light'?'<label>Ширина полосы<input type="range" min="4" max="100" value="'+f.width+'" data-k="width"></label><label>Мягкость края<input type="range" min="0" max="100" value="'+f.soft+'" data-k="soft"></label><label>Направление<select data-k="angle"><option value="0" '+(f.angle==0?'selected':'')+'>Слева направо</option><option value="90" '+(f.angle==90?'selected':'')+'>Сверху вниз</option><option value="180" '+(f.angle==180?'selected':'')+'>Справа налево</option><option value="270" '+(f.angle==270?'selected':'')+'>Снизу вверх</option><option value="45" '+(f.angle==45?'selected':'')+'>Диагональ</option></select></label>':'<label>Количество<input type="range" min="10" max="160" value="'+f.amount+'" data-k="amount"></label><label>Размер<input type="range" min="30" max="220" value="'+f.size+'" data-k="size"></label>')+'<label>Смешивание<select data-k="blend"><option value="screen" '+(f.blend==='screen'?'selected':'')+'>Screen</option><option value="lighter" '+(f.blend==='lighter'?'selected':'')+'>Add</option><option value="normal" '+(f.blend==='normal'?'selected':'')+'>Normal</option></select></label></div>';el.querySelectorAll('[data-k]').forEach(inp=>inp.addEventListener('input',()=>{let k=inp.dataset.k;f[k]=inp.type==='checkbox'?inp.checked:(['color','blend'].includes(k)?inp.value:+inp.value);let out=inp.parentElement.querySelector('output');if(out)out.textContent=f[k]+'%';draw(current())}));el.querySelectorAll('[data-act]').forEach(btn=>btn.onclick=()=>{let i=fx.indexOf(f),a=btn.dataset.act;if(a==='del')fx.splice(i,1);if(a==='up'&&i>0)[fx[i-1],fx[i]]=[fx[i],fx[i-1]];if(a==='down'&&i<fx.length-1)[fx[i+1],fx[i]]=[fx[i],fx[i+1]];renderControls();draw(current())});host.appendChild(el)});$('chips').innerHTML=fx.map(f=>'<span class="chip">'+(f.on?'● ':'○ ')+defs[f.type].name+'</span>').join('');}
+function hexRGBA(hex,a){let n=parseInt(hex.slice(1),16);return 'rgba('+(n>>16)+','+((n>>8)&255)+','+(n&255)+','+a+')'}
+function fit(){if(!image)return;let s=+$('scale').value/100,w=Math.round(image.naturalWidth*s),h=Math.round(image.naturalHeight*s);canvas.width=w;canvas.height=h;baseCanvas.width=w;baseCanvas.height=h;alphaCanvas.width=w;alphaCanvas.height=h;baseCtx.clearRect(0,0,w,h);baseCtx.drawImage(image,0,0,w,h);alphaCtx.clearRect(0,0,w,h);alphaCtx.drawImage(image,0,0,w,h);draw(current())}
+function draw(t){let w=canvas.width,h=canvas.height;if(!image){ctx.clearRect(0,0,w,h);return}ctx.clearRect(0,0,w,h);let p=smooth(t/.2)*(1-smooth((t-.76)/.24));ctx.save();ctx.globalAlpha=p;ctx.drawImage(baseCanvas,0,0);ctx.restore();let power=+$('power').value/100;
+for(let f of fx){if(!f.on)continue;let q=effectProgress(f,t);if(q<=.001)continue;let a=f.intensity/100*power*q;ctx.save();ctx.globalCompositeOperation=f.blend;ctx.globalAlpha=clamp(a,0,1.5);
+if(f.type==='light'){let ang=f.angle*Math.PI/180,dx=Math.cos(ang),dy=Math.sin(ang),span=Math.abs(w*dx)+Math.abs(h*dy),pos=(-span*.65+q*span*1.3),cx=w/2+dx*pos,cy=h/2+dy*pos,th=f.width/100*Math.max(w,h),g=ctx.createLinearGradient(cx-dx*th,cy-dy*th,cx+dx*th,cy+dy*th);let softness=f.soft/100*.48;g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(clamp(.5-softness,.02,.49),hexRGBA(f.color,.04));g.addColorStop(.5,hexRGBA(f.color,.95));g.addColorStop(clamp(.5+softness,.51,.98),hexRGBA(f.color,.04));g.addColorStop(1,'rgba(255,255,255,0)');let mask=document.createElement('canvas');mask.width=w;mask.height=h;let m=mask.getContext('2d');m.fillStyle=g;m.fillRect(0,0,w,h);m.globalCompositeOperation='destination-in';m.drawImage(alphaCanvas,0,0);ctx.drawImage(mask,0,0);
+}else if(f.type==='ring'){let r=Math.min(w,h)*(.08+q*.5),cx=w/2,cy=h/2;ctx.strokeStyle=f.color;ctx.lineWidth=Math.max(1,Math.min(w,h)*.003);ctx.shadowColor=f.color;ctx.shadowBlur=18;ctx.beginPath();ctx.ellipse(cx,cy,r,r*.48,0,0,Math.PI*2);ctx.stroke();for(let i=0;i<12;i++){let an=i*Math.PI/6+q*.3;ctx.beginPath();ctx.moveTo(cx+Math.cos(an)*r*.9,cy+Math.sin(an)*r*.43);ctx.lineTo(cx+Math.cos(an)*r*1.05,cy+Math.sin(an)*r*.5);ctx.stroke()}}
+else if(f.type==='fog'){for(let i=0;i<7;i++){let x=(rand(i+9)*w+Math.sin(t*5+i)*w*.12),y=(rand(i+19)*h+Math.cos(t*3+i)*h*.08);let r=Math.max(w,h)*(.08+rand(i+29)*.12);let g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,hexRGBA(f.color,.2));g.addColorStop(1,hexRGBA(f.color,0));ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r)}}
+else {let count=f.amount,sz=f.size/100;for(let i=0;i<count;i++){let seed=i+1,phase=(t*(.35+rand(seed+77)*.9)+rand(seed+5))%1,x,y;if(f.type==='vortex'){let an=seed*2.399+t*7*(rand(seed+2)>.5?1:-1),r=(.08+rand(seed+3)*.48)*Math.min(w,h);x=w/2+Math.cos(an)*r;y=h/2+Math.sin(an)*r*.65}else{x=rand(seed*3)*w;y=(rand(seed*7)*h+phase*h)%h}let s=(1+rand(seed*11)*3.5)*sz*Math.max(1,Math.min(w,h)/500);ctx.fillStyle=f.color;ctx.shadowColor=f.color;ctx.shadowBlur=f.type==='ice'?12:8;ctx.globalAlpha=clamp(a*(.25+.75*Math.sin(phase*Math.PI)),0,1);if(f.type==='snow'){ctx.beginPath();ctx.arc(x,y,s*1.2,0,Math.PI*2);ctx.fill()}else if(f.type==='gold'){ctx.translate(x,y);ctx.rotate(phase*6);ctx.fillRect(-s/2,-s*1.7,s,s*3.4);ctx.setTransform(1,0,0,1,0,0)}else if(f.type==='ice'){ctx.beginPath();ctx.moveTo(x,y-s*2);ctx.lineTo(x+s,y);ctx.lineTo(x,y+s*2);ctx.lineTo(x-s,y);ctx.closePath();ctx.strokeStyle=f.color;ctx.stroke()}else{ctx.beginPath();ctx.moveTo(x-s*2,y);ctx.lineTo(x+s*2,y);ctx.moveTo(x,y-s*2);ctx.lineTo(x,y+s*2);ctx.strokeStyle=f.color;ctx.lineWidth=1.2;ctx.stroke()}}}
+}ctx.restore();}
+// Draw overlay effects within visible source alpha as needed. Light mask above is alpha-clipped; particles remain atmospheric overlays.
+function tick(now){if(!playing)return;let t=((now-start)/1000)%dur();draw(t/dur());$('scrub').value=Math.round(t/dur()*1000);$('clock').textContent=t.toFixed(2)+' s';$('trackFill').style.width=(t/dur()*100)+'%';raf=requestAnimationFrame(tick)}
+function load(file){if(!file)return;if(file.type!=='image/png'){alert('Выберите PNG с прозрачностью.');return}let url=URL.createObjectURL(file),im=new Image();im.onload=()=>{image=im;$('dims').textContent=im.naturalWidth+' × '+im.naturalHeight;$('empty').style.display='none';$('export').disabled=false;fit();URL.revokeObjectURL(url)};im.onerror=()=>alert('Не удалось прочитать PNG.');im.src=url}
+$('file').onchange=e=>load(e.target.files[0]);$('stage').ondragover=e=>{e.preventDefault();$('stage').style.outline='2px solid #9ce7ff'};$('stage').ondragleave=()=>$('stage').style.outline='';$('stage').ondrop=e=>{e.preventDefault();$('stage').style.outline='';load(e.dataTransfer.files[0])};
+$('addEffect').onchange=e=>{add(e.target.value);e.target.value=''};$('scale').oninput=()=>{$('scaleOut').textContent=$('scale').value+'%';fit()};$('power').oninput=()=>{$('powerOut').textContent=$('power').value+'%';draw(current())};$('duration').onchange=controls;$('fps').onchange=controls;
+$('play').onclick=()=>{playing=!playing;if(playing){start=performance.now()-paused*1000;raf=requestAnimationFrame(tick);$('play').textContent='Ⅱ Пауза'}else{cancelAnimationFrame(raf);paused=current()*dur();$('play').textContent='▶ Играть'}};
+$('scrub').oninput=e=>{playing=false;cancelAnimationFrame(raf);paused=+e.target.value/1000*dur();draw(+e.target.value/1000);$('clock').textContent=paused.toFixed(2)+' s';$('play').textContent='▶ Играть'};
+$('reset').onclick=()=>{fx=[];renderControls();$('duration').value=4;$('fps').value=30;$('scale').value=100;$('power').value=100;controls();fit()};
+function crc32(data){let c=-1;for(let i=0;i<data.length;i++){c^=data[i];for(let j=0;j<8;j++)c=(c>>>1)^(-(c&1)&0xedb88320)}return(c^-1)>>>0}function u16(n){return[n&255,n>>>8&255]}function u32(n){return[n&255,n>>>8&255,n>>>16&255,n>>>24&255]}function join(a){let n=a.reduce((s,x)=>s+x.length,0),o=new Uint8Array(n),p=0;for(let x of a){o.set(x,p);p+=x.length}return o}
+function zipStore(files){let enc=new TextEncoder(),locals=[],centrals=[],offset=0;for(let f of files){let name=enc.encode(f.name),data=f.data instanceof Uint8Array?f.data:new Uint8Array(f.data),crc=crc32(data),local=join([new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0)]),name,data]);locals.push(local);centrals.push(join([new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset)]),name]));offset+=local.length}let cs=centrals.reduce((s,x)=>s+x.length,0),end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(cs),...u32(offset),...u16(0)]);return new Blob([...locals,...centrals,end],{type:'application/zip'})}
+$('export').onclick=async()=>{if(!image)return;let btn=$('export'),total=Math.round(dur()*fps()),files=[];btn.disabled=true;playing=false;cancelAnimationFrame(raf);try{for(let i=0;i<total;i++){draw(i/total);let blob=await new Promise(r=>canvas.toBlob(r,'image/png'));if(!blob)throw Error('PNG encode failed');files.push({name:'WinterMagic/frame_'+String(i+1).padStart(5,'0')+'.png',data:new Uint8Array(await blob.arrayBuffer())});if(i%4===0){$('status').textContent='Рендер: '+(i+1)+' / '+total;await new Promise(r=>setTimeout(r,0))}}let jsx='// Winter Magic 2.0 — import transparent PNG sequence\\n(function(){app.beginUndoGroup("Import Winter Magic 2.0");var folder=Folder.selectDialog("Выберите папку WinterMagic");if(folder){var first=new File(folder.fsName+"/frame_00001.png");var io=new ImportOptions(first);io.sequence=true;io.forceAlphabetical=true;var footage=app.project.importFile(io);var comp=app.project.items.addComp("Winter Magic 2.0",footage.width,footage.height,1,'+dur()+','+fps()+');comp.layers.add(footage);}app.endUndoGroup();})();';files.push({name:'WinterMagic/Import_WinterMagic_to_AE.jsx',data:new TextEncoder().encode(jsx)});files.push({name:'WinterMagic/README.txt',data:new TextEncoder().encode('Распакуйте архив. В After Effects: File > Scripts > Run Script File... и выберите Import_WinterMagic_to_AE.jsx. Затем выберите папку WinterMagic. PNG sequence сохраняет прозрачность.\\n')});let blob=zipStore(files),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='WinterMagic_2_AE_Sequence.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);$('status').textContent='Готово: '+total+' кадров · '+fps()+' fps · alpha сохранён.'}catch(err){console.error(err);$('status').textContent='Ошибка экспорта: '+err.message}btn.disabled=false;playing=true;start=performance.now()-paused*1000;raf=requestAnimationFrame(tick)};
+controls();add('light');add('gold');raf=requestAnimationFrame(tick);
 })();
-</script>
-</body></html>
+</script></body></html>
