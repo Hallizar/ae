@@ -17,11 +17,11 @@
 <div class="queue"><div class="queue-head"><strong>СПИСОК ОБРАБОТКИ</strong><button class="btn secondary" id="clear" style="padding:6px 9px;font-size:11px" disabled>Очистить очередь</button></div><div class="items" id="items"><div class="empty">Здесь появятся выбранные изображения.<br>Файлы будут обрабатываться по одному.</div></div></div></section>
 <aside class="panel side"><div class="section">СТАТИСТИКА ПАКЕТА</div><div class="metric"><div><b id="total">0</b><span>в очереди</span></div><div><b id="done">0</b><span>готово</span></div><div><b id="failed">0</b><span>ошибки</span></div></div>
 <div class="overall"><div class="row"><span>Общий прогресс</span><span id="percent">0%</span></div><div class="progress"><i id="overallFill"></i></div></div>
-<div class="notice">Автоматическое удаление фона на базе BiRefNet Lite. Модель загружается один раз и остаётся в памяти, пока открыта страница.</div>
+<div class="notice">Локальный AI: BEN2 для товаров на совместимых видеокартах, автоматический переход на облегчённую BiRefNet при ограничениях устройства.</div>
 <div class="section">УПРАВЛЕНИЕ</div><div class="actions"><button class="btn primary" id="start" disabled>Удалить фон у всех ↗</button><button class="btn" id="stop" disabled>Остановить после текущего</button><button class="btn" id="zip" disabled>Скачать готовые PNG архивом ZIP</button><button class="btn secondary" id="retry" disabled>Повторить ошибки</button></div>
-<div class="notice">Изображения обрабатываются локально на видеокарте через WebGPU. Файлы не отправляются на сервер. При первом запуске скачивается модель BiRefNet Lite (около 123 MB).</div>
+<div class="notice">Фотографии не отправляются на сервер. Модель скачивается один раз и кэшируется браузером. Для тяжёлой BEN2 требуется совместимая видеокарта и достаточная память; на других устройствах автоматически выбирается облегчённая модель.</div>
 <div class="section">СОСТОЯНИЕ</div><div class="log" id="log" aria-live="polite">Добавьте изображения, чтобы начать.</div>
-<p class="hint">BiRefNet автоматически определяет главный объект и отделяет его от фона. ZIP содержит готовые PNG с прозрачностью.</p></aside>
+<p class="hint">Модель выбирается автоматически под возможности устройства. Обработка выполняется в отдельном потоке, чтобы интерфейс не зависал.</p></aside>
 </div><div class="foot">HALLIZAR · BATCH IMAGE TOOLS</div></main>
 <div class="modal" id="previewModal" role="dialog" aria-modal="true" aria-label="Предпросмотр PNG"><div class="modal-inner"><div class="modal-head"><strong id="previewTitle">Предпросмотр</strong><button id="closePreview">Закрыть ✕</button></div><img id="previewImage" alt="Результат удаления фона"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -65,61 +65,38 @@ function render(){
   details.append(name,meta,progress,actions);row.append(img,details,status);host.append(row);
  }
 }
-let birefnetRuntimePromise=null;
-async function loadEngine(){
- if(birefnetRuntimePromise)return birefnetRuntimePromise;
- birefnetRuntimePromise=(async()=>{
-  if(!navigator.gpu)throw new Error('В этом браузере нет WebGPU. Откройте инструмент в актуальном Chrome или Edge с включённым аппаратным ускорением.');
-  const adapter=await navigator.gpu.requestAdapter();
-  if(!adapter)throw new Error('Не удалось получить доступ к видеокарте через WebGPU. Проверьте аппаратное ускорение браузера.');
-  log('Загружаю BiRefNet Lite на видеокарту. Первый запуск может занять несколько минут…');
-  const {AutoModel,AutoProcessor,RawImage}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.1');
-  const modelId='wonfy/BiRefNet_lite-ONNX-webgpu';
-  const model=await AutoModel.from_pretrained(modelId,{
-   device:'webgpu',
-   dtype:'fp32',
-   model_file_name:'model_fp16'
-  });
-  const processor=await AutoProcessor.from_pretrained(modelId);
-  return {model,processor,RawImage};
- })().catch(err=>{birefnetRuntimePromise=null;throw err});
- return birefnetRuntimePromise;
-}
-async function removeWithBiRefNet(file){
- const {model,processor,RawImage}=await loadEngine();
- log('BiRefNet выделяет объект…');
- const raw=await RawImage.fromBlob(file);
- const {pixel_values}=await processor(raw);
- const output=await model({input_image:pixel_values});
- if(!output?.output_image)throw new Error('BiRefNet не вернула карту прозрачности');
- const mask=output.output_image[0].sigmoid();
- const maskData=mask.data,dims=mask.dims||[];
- const mh=dims[dims.length-2]||1024,mw=dims[dims.length-1]||1024;
- if(!maskData||maskData.length!==mw*mh)throw new Error('Неожиданный формат маски BiRefNet');
- // Собираем маску один раз, а альфа-канал применяем через GPU-ускоренное canvas compositing.
- const maskCanvas=document.createElement('canvas');maskCanvas.width=mw;maskCanvas.height=mh;
- const maskCtx=maskCanvas.getContext('2d');
- const maskImage=maskCtx.createImageData(mw,mh);
- for(let i=0;i<maskData.length;i++){
-  const p=i*4,a=Math.max(0,Math.min(255,Math.round(maskData[i]*255)));
-  maskImage.data[p]=255;maskImage.data[p+1]=255;maskImage.data[p+2]=255;maskImage.data[p+3]=a;
+const worker = new Worker(new URL('./background-removal.worker.js', import.meta.url), { type: 'module' });
+const workerJobs = new Map();
+let workerJobId = 0;
+let workerReady = false;
+worker.addEventListener('message', event => {
+ const data = event.data || {};
+ if(data.type === 'ready') { workerReady = true; log('AI-модель готова: ' + data.engine); }
+ if(data.type === 'status') log(data.message || 'Обрабатываю изображение…');
+ if(data.type === 'result' || data.type === 'error') {
+  const job = workerJobs.get(data.id);
+  if(!job) return;
+  workerJobs.delete(data.id);
+  if(data.type === 'result') job.resolve(data.blob);
+  else job.reject(new Error(data.message || 'Ошибка AI-модели'));
  }
- maskCtx.putImageData(maskImage,0,0);
- const source=await createImageBitmap(file);
- const canvas=document.createElement('canvas');canvas.width=source.width;canvas.height=source.height;
- const ctx=canvas.getContext('2d');
- ctx.drawImage(source,0,0);
- source.close?.();
- ctx.globalCompositeOperation='destination-in';
- ctx.drawImage(maskCanvas,0,0,canvas.width,canvas.height);
- ctx.globalCompositeOperation='source-over';
- return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Не удалось создать PNG')),'image/png'));
+});
+worker.addEventListener('error', event => {
+ for(const job of workerJobs.values()) job.reject(new Error(event.message || 'Ошибка фонового потока'));
+ workerJobs.clear();
+});
+function removeLocally(file) {
+ return new Promise((resolve,reject) => {
+  const id = ++workerJobId;
+  workerJobs.set(id,{resolve,reject});
+  worker.postMessage({type:'process',id,blob:file});
+ });
 }
 async function processOne(item){
  item.state='processing';item.progress=2;item.error=null;render();stats();
  try{
   item.progress=8;render();
-  const blob=await removeWithBiRefNet(item.file);
+  const blob=await removeLocally(item.file);
   item.progress=96;render();
   if(!(blob instanceof Blob)||!blob.size)throw new Error('Модель не вернула изображение');
   item.result=blob;item.state='done';item.progress=100;item.error=null;item.resultUrl=URL.createObjectURL(blob);
