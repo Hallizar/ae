@@ -22,7 +22,8 @@ async function getModel() {
       send('ready', { engine: modelLabel });
       return instance;
     })().catch(error => {
-      modelPromise = null;
+      // Keep the rejected promise: don't retry a 220 MB model download for
+      // every queued file after a permanent device/runtime failure.
       throw new Error('Не удалось запустить BEN2 через WebGPU. ' + (error?.message || String(error)));
     });
   }
