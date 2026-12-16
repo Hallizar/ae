@@ -23,8 +23,9 @@
 <label for="bgColor">Цвет фона <input id="bgColor" type="color" value="#ffffff" style="width:42px;height:30px;padding:2px;vertical-align:middle;margin-left:8px"> <button class="mini" id="pickColor" type="button">Пипетка</button></label>
 <label for="tolerance">Чувствительность: <b id="toleranceValue">42</b></label><input id="tolerance" type="range" min="5" max="120" value="42">
 <label for="softness">Мягкость края: <b id="softnessValue">24</b></label><input id="softness" type="range" min="0" max="80" value="24">
+<label for="edgeBarrier">Защита контуров: <b id="edgeBarrierValue">24</b></label><input id="edgeBarrier" type="range" min="5" max="90" value="24"><p class="hint" style="margin:0">Меньше значение — сильнее защита границ упаковки и предметов. Если фон удаляется не полностью, немного увеличьте значение.</p>
 <label style="display:flex;align-items:center;gap:8px"><input id="keepShadows" type="checkbox" checked style="width:auto"> Сохранять мягкие тени</label>
-<p class="hint" style="margin:2px 0">Удаляются только похожие на выбранный цвет пиксели, соединённые с краями. Белые детали внутри предмета сохраняются.</p>
+<p class="hint" style="margin:2px 0">Удаляются только похожие на выбранный цвет пиксели, соединённые с краями. Защита контуров препятствует переходу через резкие границы предмета. Если белая поверхность сливается с фоном без видимой границы, может потребоваться ручная маска.</p>
 </div>
 <div id="aiSettings" hidden><label for="model">AI-модель</label><select id="model"><option value="isnet_quint8">ISNet Quantized · меньше памяти</option><option value="isnet_fp16" selected>ISNet FP16 · баланс качества и скорости</option><option value="isnet">ISNet · максимальная точность</option></select></div>
 </div>
@@ -110,13 +111,23 @@ async function removeByEdgeColor(file){
  const image=ctx.getImageData(0,0,w,h),d=image.data;
  const hex=$('bgColor').value, color=[parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)];
  const tolerance=Number($('tolerance').value),soft=Number($('softness').value),limit=tolerance+soft;
+ const edgeBarrier=Number($('edgeBarrier').value);
  const visited=new Uint8Array(n),stack=new Int32Array(n);let head=0,tail=0;
- const push=i=>{if(i>=0&&i<n&&!visited[i]&&colorDistance(d,i*4,color)<=limit){visited[i]=1;stack[tail++]=i}};
+ const edgeDiff=(a,b)=>{
+  const p=a*4,q=b*4,dr=d[p]-d[q],dg=d[p+1]-d[q+1],db=d[p+2]-d[q+2];
+  return Math.sqrt((dr*dr+dg*dg+db*db)/3);
+ };
+ const push=(i,from=-1)=>{
+  if(i<0||i>=n||visited[i]||colorDistance(d,i*4,color)>limit)return;
+  // Не пересекаем резкие локальные перепады цвета: это защищает контур упаковки.
+  if(from!==-1&&edgeDiff(from,i)>edgeBarrier)return;
+  visited[i]=1;stack[tail++]=i;
+ };
  for(let x=0;x<w;x++){push(x);push((h-1)*w+x)}
  for(let y=1;y<h-1;y++){push(y*w);push(y*w+w-1)}
  while(head<tail){
   const i=stack[head++],x=i%w,y=(i/w)|0;
-  if(x>0)push(i-1);if(x<w-1)push(i+1);if(y>0)push(i-w);if(y<h-1)push(i+w);
+  if(x>0)push(i-1,i);if(x<w-1)push(i+1,i);if(y>0)push(i-w,i);if(y<h-1)push(i+w,i);
  }
  const keep=$('keepShadows').checked;
  for(let i=0;i<n;i++)if(visited[i]){
@@ -200,6 +211,7 @@ $('mode').addEventListener('change',()=>{$('colorSettings').hidden=$('mode').val
 $('pickColor').addEventListener('click',async()=>{if(!window.EyeDropper){log('Пипетка не поддерживается этим браузером. Выберите цвет вручную.');return}try{const picked=await new EyeDropper().open();$('bgColor').value=picked.sRGBHex;log('Выбран цвет фона: '+picked.sRGBHex)}catch(e){if(e.name!=='AbortError')log('Не удалось открыть пипетку: '+e.message)}});
 $('tolerance').addEventListener('input',e=>$('toleranceValue').textContent=e.target.value);
 $('softness').addEventListener('input',e=>$('softnessValue').textContent=e.target.value);
+$('edgeBarrier').addEventListener('input',e=>$('edgeBarrierValue').textContent=e.target.value);
 $('files').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
 $('drop').addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});
 $('drop').addEventListener('dragleave',()=> $('drop').classList.remove('over'));
