@@ -17,14 +17,14 @@
 <div class="queue"><div class="queue-head"><strong>СПИСОК ОБРАБОТКИ</strong><button class="btn secondary" id="clear" style="padding:6px 9px;font-size:11px" disabled>Очистить очередь</button></div><div class="items" id="items"><div class="empty">Здесь появятся выбранные изображения.<br>Файлы будут обрабатываться по одному.</div></div></div></section>
 <aside class="panel side"><div class="section">СТАТИСТИКА ПАКЕТА</div><div class="metric"><div><b id="total">0</b><span>в очереди</span></div><div><b id="done">0</b><span>готово</span></div><div><b id="failed">0</b><span>ошибки</span></div></div>
 <div class="overall"><div class="row"><span>Общий прогресс</span><span id="percent">0%</span></div><div class="progress"><i id="overallFill"></i></div></div>
-<div class="notice">Локальный AI: BEN2 для товаров на совместимых видеокартах, автоматический переход на облегчённую BiRefNet при ограничениях устройства.</div>
+<div class="notice">Локальный AI: BEN2 · WebGPU. Модель работает на устройстве; фотографии не отправляются в сеть.</div>
 <div class="section">УПРАВЛЕНИЕ</div><div class="actions"><button class="btn primary" id="start" disabled>Удалить фон у всех ↗</button><button class="btn" id="stop" disabled>Остановить после текущего</button><button class="btn" id="zip" disabled>Скачать готовые PNG архивом ZIP</button><button class="btn secondary" id="retry" disabled>Повторить ошибки</button></div>
-<div class="notice">Фотографии не отправляются на сервер. Модель скачивается один раз и кэшируется браузером. Для тяжёлой BEN2 требуется совместимая видеокарта и достаточная память; на других устройствах автоматически выбирается облегчённая модель.</div>
+<div class="notice">Фотографии остаются на устройстве. BEN2 загружается один раз и кэшируется браузером. Для обработки требуется WebGPU (актуальный Chrome или Edge) и свободная видеопамять.</div>
 <div class="section">СОСТОЯНИЕ</div><div class="log" id="log" aria-live="polite">Добавьте изображения, чтобы начать.</div>
-<p class="hint">Модель выбирается автоматически под возможности устройства. Обработка выполняется в отдельном потоке, чтобы интерфейс не зависал.</p></aside>
+<p class="hint">BEN2 работает в отдельном потоке. После сегментации контур уточняется по исходным пикселям без искусственного расширения маски.</p></aside>
 </div><div class="foot">HALLIZAR · BATCH IMAGE TOOLS</div></main>
 <div class="modal" id="previewModal" role="dialog" aria-modal="true" aria-label="Предпросмотр PNG"><div class="modal-inner"><div class="modal-head"><strong id="previewTitle">Предпросмотр</strong><button id="closePreview">Закрыть ✕</button></div><img id="previewImage" alt="Результат удаления фона"></div></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
 <script type="module">
 const $=id=>document.getElementById(id);
 let queue=[],running=false,stopRequested=false,zipBusy=false;
@@ -128,14 +128,55 @@ function showPreview(item){
  $('previewTitle').textContent=item.file.name+' · PNG';$('previewImage').src=item.resultUrl||URL.createObjectURL(item.result);$('previewModal').classList.add('open');
 }
 function closePreview(){$('previewModal').classList.remove('open');$('previewImage').removeAttribute('src')}
+
+const crcTable = (() => {
+ const table = new Uint32Array(256);
+ for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);table[n]=c>>>0}
+ return table;
+})();
+function crc32(bytes){let crc=0xFFFFFFFF;for(let i=0;i<bytes.length;i++)crc=crcTable[(crc^bytes[i])&0xFF]^(crc>>>8);return (crc^0xFFFFFFFF)>>>0}
+function zipHeader(size,nameBytes,crc,offset=0,central=false){
+ const length=central?46:30,buffer=new ArrayBuffer(length),v=new DataView(buffer);
+ if(central){
+  v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);v.setUint16(6,20,true);
+  v.setUint16(8,0x0800,true);v.setUint16(10,0,true);v.setUint16(12,0,true);v.setUint16(14,0,true);
+  v.setUint32(16,crc,true);v.setUint32(20,size,true);v.setUint32(24,size,true);
+  v.setUint16(28,nameBytes.length,true);v.setUint16(30,0,true);v.setUint16(32,0,true);
+  v.setUint16(34,0,true);v.setUint16(36,0,true);v.setUint32(38,0,true);v.setUint32(42,offset,true);
+ }else{
+  v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x0800,true);
+  v.setUint16(8,0,true);v.setUint16(10,0,true);v.setUint16(12,0,true);
+  v.setUint32(14,crc,true);v.setUint32(18,size,true);v.setUint32(22,size,true);
+  v.setUint16(26,nameBytes.length,true);v.setUint16(28,0,true);
+ }
+ return buffer;
+}
+async function buildZip(files,onProgress){
+ const encoder=new TextEncoder(),localParts=[],centralParts=[];let offset=0,done=0;
+ for(const file of files){
+  const name=encoder.encode(file.name),data=new Uint8Array(await file.blob.arrayBuffer()),crc=crc32(data),size=data.byteLength;
+  const header=zipHeader(size,name,crc,false),central=zipHeader(size,name,crc,offset,true);
+  localParts.push(header,name,file.blob);centralParts.push(central,name);
+  offset+=header.byteLength+name.byteLength+size;done++;onProgress?.(done/files.length*100);
+ }
+ const centralOffset=offset,centralSize=centralParts.reduce((n,p)=>n+(p.byteLength??p.size??0),0);
+ const end=new ArrayBuffer(22),v=new DataView(end);
+ v.setUint32(0,0x06054b50,true);v.setUint16(4,0,true);v.setUint16(6,0,true);
+ v.setUint16(8,files.length,true);v.setUint16(10,files.length,true);
+ v.setUint32(12,centralSize,true);v.setUint32(16,centralOffset,true);v.setUint16(20,0,true);
+ return new Blob([...localParts,...centralParts,end],{type:'application/zip'});
+}
 async function downloadZip(){
  const ready=queue.filter(x=>x.state==='done'&&x.result);if(!ready.length||zipBusy)return;
- if(!window.JSZip){log('Не удалось загрузить ZIP-библиотеку. Проверьте подключение к интернету.');return}
- zipBusy=true;stats();const zip=new JSZip(),used=new Set();
- for(const item of ready){const base=safeName(item.file.name);let name=base+'.png',n=2;while(used.has(name.toLowerCase()))name=base+'_'+n+++'.png';used.add(name.toLowerCase());zip.file(name,item.result)}
+ zipBusy=true;stats();
+ const used=new Set(),files=ready.map(item=>{
+  const base=safeName(item.file.name);let name=base+'.png',n=2;
+  while(used.has(name.toLowerCase()))name=base+'_'+n+++'.png';
+  used.add(name.toLowerCase());return {name,blob:item.result};
+ });
  log('Собираю архив из '+ready.length+' PNG…');
  try{
-  const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:4}},m=>{$('percent').textContent=Math.round(m.percent)+'%';$('overallFill').style.width=m.percent+'%'});
+  const blob=await buildZip(files,p=>{$('percent').textContent=Math.round(p)+'%';$('overallFill').style.width=p+'%'});
   downloadBlob(blob,'hallizar-background-removed.zip');log('Архив готов: '+ready.length+' PNG.');
  }catch(err){log('Ошибка создания ZIP: '+(err?.message||String(err)))}
  finally{zipBusy=false;stats()}
