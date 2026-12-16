@@ -68,10 +68,10 @@ function render(){
 const worker = new Worker(new URL('./background-removal.worker.js', import.meta.url), { type: 'module' });
 const workerJobs = new Map();
 let workerJobId = 0;
-let workerReady = false;
+let workerFailure = null;
 worker.addEventListener('message', event => {
  const data = event.data || {};
- if(data.type === 'ready') { workerReady = true; log('AI-модель готова: ' + data.engine); }
+ if(data.type === 'ready') log('AI-модель готова: ' + data.engine);
  if(data.type === 'status') log(data.message || 'Обрабатываю изображение…');
  if(data.type === 'result' || data.type === 'error') {
   const job = workerJobs.get(data.id);
@@ -82,14 +82,24 @@ worker.addEventListener('message', event => {
  }
 });
 worker.addEventListener('error', event => {
- for(const job of workerJobs.values()) job.reject(new Error(event.message || 'Ошибка фонового потока'));
+ workerFailure = new Error(event.message || 'Не удалось запустить фоновый поток. Откройте страницу через HTTPS или localhost.');
+ for(const job of workerJobs.values()) job.reject(workerFailure);
  workerJobs.clear();
+ log(workerFailure.message);
+});
+worker.addEventListener('messageerror', () => {
+ workerFailure = new Error('Не удалось прочитать ответ фонового потока. Обновите страницу и попробуйте снова.');
+ for(const job of workerJobs.values()) job.reject(workerFailure);
+ workerJobs.clear();
+ log(workerFailure.message);
 });
 function removeLocally(file) {
+ if(workerFailure) return Promise.reject(workerFailure);
  return new Promise((resolve,reject) => {
   const id = ++workerJobId;
   workerJobs.set(id,{resolve,reject});
-  worker.postMessage({type:'process',id,blob:file});
+  try { worker.postMessage({type:'process',id,blob:file}); }
+  catch(error) { workerJobs.delete(id); reject(error); }
  });
 }
 async function processOne(item){
