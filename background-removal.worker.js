@@ -117,8 +117,8 @@ async function makeTransparentPng(sourceBlob, modelImage) {
   const modelHeight = modelCanvas.height;
 
   // Refine at a bounded working size to prevent large product photos from
-  // allocating several full-resolution float buffers.
-  const scale = Math.min(1, 1536 / Math.max(modelWidth, modelHeight));
+  // allocating several full-resolution float buffers. 1024px bounds peak RAM.
+  const scale = Math.min(1, 1024 / Math.max(modelWidth, modelHeight));
   const refineWidth = Math.max(1, Math.round(modelWidth * scale));
   const refineHeight = Math.max(1, Math.round(modelHeight * scale));
   const refineCanvas = new OffscreenCanvas(refineWidth, refineHeight);
