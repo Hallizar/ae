@@ -17,7 +17,7 @@
 <div class="queue"><div class="queue-head"><strong>СПИСОК ОБРАБОТКИ</strong><button class="btn secondary" id="clear" style="padding:6px 9px;font-size:11px" disabled>Очистить очередь</button></div><div class="items" id="items"><div class="empty">Здесь появятся выбранные изображения.<br>Файлы будут обрабатываться по одному.</div></div></div></section>
 <aside class="panel side"><div class="section">СТАТИСТИКА ПАКЕТА</div><div class="metric"><div><b id="total">0</b><span>в очереди</span></div><div><b id="done">0</b><span>готово</span></div><div><b id="failed">0</b><span>ошибки</span></div></div>
 <div class="overall"><div class="row"><span>Общий прогресс</span><span id="percent">0%</span></div><div class="progress"><i id="overallFill"></i></div></div>
-<div class="section">НАСТРОЙКИ</div><div class="settings"><label for="model">AI-модель</label><select id="model"><option value="isnet_fp16">ISNet FP16 · быстрее и легче</option><option value="isnet">ISNet · обычная точность</option></select></div>
+<div class="section">НАСТРОЙКИ</div><div class="settings"><label for="model">AI-модель</label><select id="model"><option value="isnet_quint8">ISNet Quantized · меньше памяти</option><option value="isnet_fp16" selected>ISNet FP16 · баланс качества и скорости</option><option value="isnet">ISNet · максимальная точность</option></select></div>
 <div class="section">УПРАВЛЕНИЕ</div><div class="actions"><button class="btn primary" id="start" disabled>Удалить фон у всех ↗</button><button class="btn" id="stop" disabled>Остановить после текущего</button><button class="btn" id="zip" disabled>Скачать готовые PNG архивом ZIP</button><button class="btn secondary" id="retry" disabled>Повторить ошибки</button></div>
 <div class="notice">Изображения обрабатываются последовательно в браузере на вашем устройстве и не отправляются на сервер. При первом запуске браузер загрузит AI-модель и необходимые файлы. Для работы требуется интернет и достаточно свободной памяти.</div>
 <div class="section">СОСТОЯНИЕ</div><div class="log" id="log" aria-live="polite">Добавьте изображения, чтобы начать.</div>
@@ -67,8 +67,23 @@ function render(){
 }
 async function loadEngine(){
  if(enginePromise)return enginePromise;
- log('Загружаю библиотеку и AI-модель. При первом запуске это может занять время…');
- enginePromise=import('https://esm.sh/@imgly/background-removal@1.5.5?bundle').then(mod=>{if(typeof mod.removeBackground!=='function')throw new Error('В библиотеке не найдена функция удаления фона');return mod.removeBackground}).catch(err=>{enginePromise=null;throw err});
+ log('Подключаю библиотеку AI. Затем браузер загрузит модель и WASM-файлы…');
+ enginePromise=(async()=>{
+  const sources=[
+   'https://esm.sh/@imgly/background-removal@1.5.5?bundle',
+   'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm'
+  ];
+  let lastError;
+  for(const src of sources){
+   try{
+    const mod=await import(src);
+    const fn=mod.removeBackground||mod.default;
+    if(typeof fn!=='function')throw new Error('CDN загрузил пакет, но функция removeBackground отсутствует');
+    return fn;
+   }catch(err){lastError=err;console.warn('Background removal CDN failed:',src,err)}
+  }
+  throw new Error('Не удалось загрузить AI-библиотеку с двух CDN. Проверьте подключение, блокировщик рекламы или антивирус. Детали: '+(lastError?.message||String(lastError)));
+ })().catch(err=>{enginePromise=null;throw err});
  return enginePromise;
 }
 async function processOne(item){
@@ -77,12 +92,28 @@ async function processOne(item){
   const removeBackground=await loadEngine();
   const blob=await removeBackground(item.file,{
    model:$('model').value,
+   device:'cpu',
+   proxyToWorker:false,
+   debug:true,
    output:{format:'image/png',quality:1},
-   progress:(key,current,total)=>{if(total>0){item.progress=Math.max(3,Math.min(96,Math.round(current/total*100)));const row=[...$('items').children].find(el=>el.querySelector('.filename')?.textContent===item.file.name);if(row){const fill=row.querySelector('.progress i');if(fill)fill.style.width=item.progress+'%'}}}
+   progress:(key,current,total)=>{
+    if(total>0){
+     item.progress=Math.max(3,Math.min(96,Math.round(current/total*100)));
+     const row=[...$('items').children].find(el=>el.querySelector('.filename')?.textContent===item.file.name);
+     if(row){const fill=row.querySelector('.progress i');if(fill)fill.style.width=item.progress+'%'}
+     if(key.startsWith('fetch:'))log('Загрузка AI-модели: '+key.replace('fetch:','')+' · '+Math.round(current/total*100)+'%');
+    }
+   }
   });
   if(!(blob instanceof Blob)||!blob.size)throw new Error('Модель не вернула изображение');
   item.result=blob;item.state='done';item.progress=100;item.error=null;item.resultUrl=URL.createObjectURL(blob);
- }catch(err){item.state='error';item.progress=0;item.error=(err?.message||String(err)).slice(0,150)}
+ }catch(err){
+  console.error('Background removal failed:',err);
+  item.state='error';item.progress=0;
+  const raw=(err?.message||String(err));
+  item.error=raw.slice(0,180);
+  log('Ошибка обработки «'+item.file.name+'»: '+raw.slice(0,260));
+ }
  render();stats();
 }
 async function run(){
