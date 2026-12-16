@@ -17,11 +17,21 @@
 <div class="queue"><div class="queue-head"><strong>СПИСОК ОБРАБОТКИ</strong><button class="btn secondary" id="clear" style="padding:6px 9px;font-size:11px" disabled>Очистить очередь</button></div><div class="items" id="items"><div class="empty">Здесь появятся выбранные изображения.<br>Файлы будут обрабатываться по одному.</div></div></div></section>
 <aside class="panel side"><div class="section">СТАТИСТИКА ПАКЕТА</div><div class="metric"><div><b id="total">0</b><span>в очереди</span></div><div><b id="done">0</b><span>готово</span></div><div><b id="failed">0</b><span>ошибки</span></div></div>
 <div class="overall"><div class="row"><span>Общий прогресс</span><span id="percent">0%</span></div><div class="progress"><i id="overallFill"></i></div></div>
-<div class="section">НАСТРОЙКИ</div><div class="settings"><label for="model">AI-модель</label><select id="model"><option value="isnet_quint8">ISNet Quantized · меньше памяти</option><option value="isnet_fp16" selected>ISNet FP16 · баланс качества и скорости</option><option value="isnet">ISNet · максимальная точность</option></select></div>
+<div class="section">РЕЖИМ ОБРАБОТКИ</div><div class="settings">
+<label for="mode">Как удалять фон</label><select id="mode"><option value="color" selected>По цвету от краёв · предметная съёмка</option><option value="ai">AI · сложные объекты и фон</option></select>
+<div id="colorSettings">
+<label for="bgColor">Цвет фона <input id="bgColor" type="color" value="#ffffff" style="width:42px;height:30px;padding:2px;vertical-align:middle;margin-left:8px"></label>
+<label for="tolerance">Чувствительность: <b id="toleranceValue">42</b></label><input id="tolerance" type="range" min="5" max="120" value="42">
+<label for="softness">Мягкость края: <b id="softnessValue">24</b></label><input id="softness" type="range" min="0" max="80" value="24">
+<label style="display:flex;align-items:center;gap:8px"><input id="keepShadows" type="checkbox" checked style="width:auto"> Сохранять мягкие тени</label>
+<p class="hint" style="margin:2px 0">Удаляются только похожие на выбранный цвет пиксели, соединённые с краями. Белые детали внутри предмета сохраняются.</p>
+</div>
+<div id="aiSettings" hidden><label for="model">AI-модель</label><select id="model"><option value="isnet_quint8">ISNet Quantized · меньше памяти</option><option value="isnet_fp16" selected>ISNet FP16 · баланс качества и скорости</option><option value="isnet">ISNet · максимальная точность</option></select></div>
+</div>
 <div class="section">УПРАВЛЕНИЕ</div><div class="actions"><button class="btn primary" id="start" disabled>Удалить фон у всех ↗</button><button class="btn" id="stop" disabled>Остановить после текущего</button><button class="btn" id="zip" disabled>Скачать готовые PNG архивом ZIP</button><button class="btn secondary" id="retry" disabled>Повторить ошибки</button></div>
-<div class="notice">Изображения обрабатываются последовательно в браузере на вашем устройстве и не отправляются на сервер. При первом запуске браузер загрузит AI-модель и необходимые файлы. Для работы требуется интернет и достаточно свободной памяти.</div>
+<div class="notice">Обработка выполняется локально в браузере. Режим по цвету не требует AI-модели и может работать без её загрузки. AI-режиму нужен интернет для загрузки модели.</div>
 <div class="section">СОСТОЯНИЕ</div><div class="log" id="log" aria-live="polite">Добавьте изображения, чтобы начать.</div>
-<p class="hint">Готовые файлы сохраняются в PNG с прозрачностью. ZIP содержит только успешно обработанные изображения. Можно скачать отдельный PNG или открыть предпросмотр результата.</p></aside>
+<p class="hint">Цветовой режим удаляет только области выбранного цвета, связанные с краями изображения. ZIP содержит только успешно обработанные PNG. Можно скачать отдельный PNG или открыть предпросмотр результата.</p></aside>
 </div><div class="foot">HALLIZAR · BATCH IMAGE TOOLS</div></main>
 <div class="modal" id="previewModal" role="dialog" aria-modal="true" aria-label="Предпросмотр PNG"><div class="modal-inner"><div class="modal-head"><strong id="previewTitle">Предпросмотр</strong><button id="closePreview">Закрыть ✕</button></div><img id="previewImage" alt="Результат удаления фона"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -86,11 +96,49 @@ async function loadEngine(){
  })().catch(err=>{enginePromise=null;throw err});
  return enginePromise;
 }
+function colorDistance(data,i,color){
+ const dr=data[i]-color[0],dg=data[i+1]-color[1],db=data[i+2]-color[2];
+ return Math.sqrt((dr*dr+dg*dg+db*db)/3);
+}
+async function removeByEdgeColor(file){
+ const img=await createImageBitmap(file);
+ const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);
+ img.close?.();
+ const w=canvas.width,h=canvas.height,n=w*h;
+ if(n>18000000)throw new Error('Изображение слишком большое для цветового режима (более 18 Мп). Уменьшите размер или используйте AI.');
+ const image=ctx.getImageData(0,0,w,h),d=image.data;
+ const hex=$('bgColor').value, color=[parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)];
+ const tolerance=Number($('tolerance').value),soft=Number($('softness').value),limit=tolerance+soft;
+ const visited=new Uint8Array(n),stack=new Int32Array(n);let head=0,tail=0;
+ const push=i=>{if(i>=0&&i<n&&!visited[i]&&colorDistance(d,i*4,color)<=limit){visited[i]=1;stack[tail++]=i}};
+ for(let x=0;x<w;x++){push(x);push((h-1)*w+x)}
+ for(let y=1;y<h-1;y++){push(y*w);push(y*w+w-1)}
+ while(head<tail){
+  const i=stack[head++],x=i%w,y=(i/w)|0;
+  if(x>0)push(i-1);if(x<w-1)push(i+1);if(y>0)push(i-w);if(y<h-1)push(i+w);
+ }
+ const keep=$('keepShadows').checked;
+ for(let i=0;i<n;i++)if(visited[i]){
+  const dist=colorDistance(d,i*4,color);
+  let alpha=0;
+  if(keep&&dist>tolerance*.28)alpha=Math.min(0.78,Math.max(0,(dist-tolerance*.28)/Math.max(1,tolerance*.9))*.72);
+  else if(soft>0&&dist>tolerance)alpha=Math.min(1,(dist-tolerance)/soft);
+  d[i*4+3]=Math.round(d[i*4+3]*alpha);
+ }
+ ctx.putImageData(image,0,0);
+ return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Не удалось создать PNG')),'image/png'));
+}
 async function processOne(item){
  item.state='processing';item.progress=2;item.error=null;render();stats();
  try{
+  let blob;
+  if($('mode').value==='color'){
+   log('Удаляю фон по цвету, от границ изображения…');
+   blob=await removeByEdgeColor(item.file);
+  }else{
   const removeBackground=await loadEngine();
-  const blob=await removeBackground(item.file,{
+  blob=await removeBackground(item.file,{
    model:$('model').value,
    device:'cpu',
    proxyToWorker:false,
@@ -105,6 +153,7 @@ async function processOne(item){
     }
    }
   });
+  }
   if(!(blob instanceof Blob)||!blob.size)throw new Error('Модель не вернула изображение');
   item.result=blob;item.state='done';item.progress=100;item.error=null;item.resultUrl=URL.createObjectURL(blob);
  }catch(err){
@@ -147,6 +196,9 @@ async function downloadZip(){
  }catch(err){log('Ошибка создания ZIP: '+(err?.message||String(err)))}
  finally{zipBusy=false;stats()}
 }
+$('mode').addEventListener('change',()=>{$('colorSettings').hidden=$('mode').value!=='color';$('aiSettings').hidden=$('mode').value!=='ai';});
+$('tolerance').addEventListener('input',e=>$('toleranceValue').textContent=e.target.value);
+$('softness').addEventListener('input',e=>$('softnessValue').textContent=e.target.value);
 $('files').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
 $('drop').addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});
 $('drop').addEventListener('dragleave',()=> $('drop').classList.remove('over'));
