@@ -20,7 +20,7 @@
 <div class="section">РЕЖИМ ОБРАБОТКИ</div><div class="settings">
 <label for="mode">Как удалять фон</label><select id="mode"><option value="color" selected>По цвету от краёв · предметная съёмка</option><option value="ai">AI · сложные объекты и фон</option></select>
 <div id="colorSettings">
-<label for="bgColor">Цвет фона <input id="bgColor" type="color" value="#ffffff" style="width:42px;height:30px;padding:2px;vertical-align:middle;margin-left:8px"></label>
+<label for="bgColor">Цвет фона <input id="bgColor" type="color" value="#ffffff" style="width:42px;height:30px;padding:2px;vertical-align:middle;margin-left:8px"> <button class="mini" id="pickColor" type="button">Пипетка</button></label>
 <label for="tolerance">Чувствительность: <b id="toleranceValue">42</b></label><input id="tolerance" type="range" min="5" max="120" value="42">
 <label for="softness">Мягкость края: <b id="softnessValue">24</b></label><input id="softness" type="range" min="0" max="80" value="24">
 <label style="display:flex;align-items:center;gap:8px"><input id="keepShadows" type="checkbox" checked style="width:auto"> Сохранять мягкие тени</label>
@@ -197,6 +197,7 @@ async function downloadZip(){
  finally{zipBusy=false;stats()}
 }
 $('mode').addEventListener('change',()=>{$('colorSettings').hidden=$('mode').value!=='color';$('aiSettings').hidden=$('mode').value!=='ai';});
+$('pickColor').addEventListener('click',async()=>{if(!window.EyeDropper){log('Пипетка не поддерживается этим браузером. Выберите цвет вручную.');return}try{const picked=await new EyeDropper().open();$('bgColor').value=picked.sRGBHex;log('Выбран цвет фона: '+picked.sRGBHex)}catch(e){if(e.name!=='AbortError')log('Не удалось открыть пипетку: '+e.message)}});
 $('tolerance').addEventListener('input',e=>$('toleranceValue').textContent=e.target.value);
 $('softness').addEventListener('input',e=>$('softnessValue').textContent=e.target.value);
 $('files').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
