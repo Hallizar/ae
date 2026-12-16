@@ -12,6 +12,8 @@ async function getModel() {
       if (!self.navigator?.gpu) {
         throw new Error('Для локальной обработки нужна поддержка WebGPU. Откройте инструмент в актуальном Chrome или Edge.');
       }
+      const adapter = await self.navigator.gpu.requestAdapter();
+      if (!adapter) throw new Error('WebGPU не нашёл совместимый графический адаптер. Обработка через медленный CPU-режим намеренно отключена.');
       send('status', { message: 'Загружаю BEN2 (около 220 МБ, только один раз)…' });
       const instance = await pipeline('background-removal', MODEL_ID, {
         device: 'webgpu',
