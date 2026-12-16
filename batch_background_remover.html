@@ -17,28 +17,17 @@
 <div class="queue"><div class="queue-head"><strong>СПИСОК ОБРАБОТКИ</strong><button class="btn secondary" id="clear" style="padding:6px 9px;font-size:11px" disabled>Очистить очередь</button></div><div class="items" id="items"><div class="empty">Здесь появятся выбранные изображения.<br>Файлы будут обрабатываться по одному.</div></div></div></section>
 <aside class="panel side"><div class="section">СТАТИСТИКА ПАКЕТА</div><div class="metric"><div><b id="total">0</b><span>в очереди</span></div><div><b id="done">0</b><span>готово</span></div><div><b id="failed">0</b><span>ошибки</span></div></div>
 <div class="overall"><div class="row"><span>Общий прогресс</span><span id="percent">0%</span></div><div class="progress"><i id="overallFill"></i></div></div>
-<div class="section">РЕЖИМ ОБРАБОТКИ</div><div class="settings">
-<label for="mode">Как удалять фон</label><select id="mode"><option value="color" selected>По цвету от краёв · предметная съёмка</option><option value="ai">AI · сложные объекты и фон</option></select>
-<div id="colorSettings">
-<label for="bgColor">Цвет фона <input id="bgColor" type="color" value="#ffffff" style="width:42px;height:30px;padding:2px;vertical-align:middle;margin-left:8px"> <button class="mini" id="pickColor" type="button">Пипетка</button></label>
-<label for="tolerance">Чувствительность: <b id="toleranceValue">42</b></label><input id="tolerance" type="range" min="5" max="120" value="42">
-<label for="softness">Мягкость края: <b id="softnessValue">24</b></label><input id="softness" type="range" min="0" max="80" value="24">
-<label for="edgeBarrier">Защита контуров: <b id="edgeBarrierValue">24</b></label><input id="edgeBarrier" type="range" min="5" max="90" value="24"><p class="hint" style="margin:0">Меньше значение — сильнее защита границ упаковки и предметов. Если фон удаляется не полностью, немного увеличьте значение.</p>
-<label style="display:flex;align-items:center;gap:8px"><input id="keepShadows" type="checkbox" checked style="width:auto"> Сохранять мягкие тени</label>
-<p class="hint" style="margin:2px 0">Удаляются только похожие на выбранный цвет пиксели, соединённые с краями. Защита контуров препятствует переходу через резкие границы предмета. Если белая поверхность сливается с фоном без видимой границы, может потребоваться ручная маска.</p>
-</div>
-<div id="aiSettings" hidden><label for="model">AI-модель</label><select id="model"><option value="lite" selected>BiRefNet Lite · 123 MB · быстрее загрузка</option><option value="full">BiRefNet · 520 MB · полная модель</option></select><p class="hint" style="margin:5px 0 0">Модель загружается один раз и затем кэшируется браузером. Для WebGPU желательно использовать Chrome или Edge с поддержкой WebGPU.</p></div>
-</div>
+<div class="notice">Автоматическое удаление фона на базе BiRefNet Lite. Модель загружается один раз и остаётся в памяти, пока открыта страница.</div>
 <div class="section">УПРАВЛЕНИЕ</div><div class="actions"><button class="btn primary" id="start" disabled>Удалить фон у всех ↗</button><button class="btn" id="stop" disabled>Остановить после текущего</button><button class="btn" id="zip" disabled>Скачать готовые PNG архивом ZIP</button><button class="btn secondary" id="retry" disabled>Повторить ошибки</button></div>
-<div class="notice">Обработка выполняется локально в браузере. BiRefNet загружается с Hugging Face при первом запуске; изображения не отправляются на сервер. Lite занимает около 123 MB, полная модель — около 520 MB.</div>
+<div class="notice">Изображения обрабатываются локально на видеокарте через WebGPU. Файлы не отправляются на сервер. При первом запуске скачивается модель BiRefNet Lite (около 123 MB).</div>
 <div class="section">СОСТОЯНИЕ</div><div class="log" id="log" aria-live="polite">Добавьте изображения, чтобы начать.</div>
-<p class="hint">Цветовой режим удаляет только области выбранного цвета, связанные с краями изображения. ZIP содержит только успешно обработанные PNG. Можно скачать отдельный PNG или открыть предпросмотр результата.</p></aside>
+<p class="hint">BiRefNet автоматически определяет главный объект и отделяет его от фона. ZIP содержит готовые PNG с прозрачностью.</p></aside>
 </div><div class="foot">HALLIZAR · BATCH IMAGE TOOLS</div></main>
 <div class="modal" id="previewModal" role="dialog" aria-modal="true" aria-label="Предпросмотр PNG"><div class="modal-inner"><div class="modal-head"><strong id="previewTitle">Предпросмотр</strong><button id="closePreview">Закрыть ✕</button></div><img id="previewImage" alt="Результат удаления фона"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script type="module">
 const $=id=>document.getElementById(id);
-let queue=[],running=false,stopRequested=false,enginePromise=null,zipBusy=false;
+let queue=[],running=false,stopRequested=false,zipBusy=false;
 const fmt=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB';
 const log=s=>{$('log').textContent=s};
 const safeName=name=>name.replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]/g,'_')||'image';
@@ -79,113 +68,59 @@ function render(){
 let birefnetRuntimePromise=null;
 async function loadEngine(){
  if(birefnetRuntimePromise)return birefnetRuntimePromise;
- log('Загружаю BiRefNet и процессор изображения. При первом запуске это может занять время…');
  birefnetRuntimePromise=(async()=>{
-  const {AutoModel,AutoProcessor,RawImage}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2');
-  const modelId=$('model').value==='full'?'wonfy/BiRefNet-ONNX-webgpu':'wonfy/BiRefNet_lite-ONNX-webgpu';
-  const options={device:navigator.gpu?'webgpu':'wasm',dtype:'fp32',model_file_name:'model_fp16'};
-  let model;
-  try{
-   model=await AutoModel.from_pretrained(modelId,options);
-  }catch(err){
-   if(options.device!=='webgpu')throw err;
-   console.warn('WebGPU unavailable for this model; trying WASM:',err);
-   log('WebGPU не запустился. Пробую резервный CPU/WASM-режим…');
-   model=await AutoModel.from_pretrained(modelId,{device:'wasm',dtype:'fp32',model_file_name:'model_fp16'});
-  }
+  if(!navigator.gpu)throw new Error('В этом браузере нет WebGPU. Откройте инструмент в актуальном Chrome или Edge с включённым аппаратным ускорением.');
+  const adapter=await navigator.gpu.requestAdapter();
+  if(!adapter)throw new Error('Не удалось получить доступ к видеокарте через WebGPU. Проверьте аппаратное ускорение браузера.');
+  log('Загружаю BiRefNet Lite на видеокарту. Первый запуск может занять несколько минут…');
+  const {AutoModel,AutoProcessor,RawImage}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.1');
+  const modelId='wonfy/BiRefNet_lite-ONNX-webgpu';
+  const model=await AutoModel.from_pretrained(modelId,{
+   device:'webgpu',
+   dtype:'fp32',
+   model_file_name:'model_fp16'
+  });
   const processor=await AutoProcessor.from_pretrained(modelId);
-  return {model,processor,RawImage,modelId};
+  return {model,processor,RawImage};
  })().catch(err=>{birefnetRuntimePromise=null;throw err});
  return birefnetRuntimePromise;
 }
 async function removeWithBiRefNet(file){
  const {model,processor,RawImage}=await loadEngine();
- log('BiRefNet анализирует изображение…');
+ log('BiRefNet выделяет объект…');
  const raw=await RawImage.fromBlob(file);
  const {pixel_values}=await processor(raw);
  const output=await model({input_image:pixel_values});
  if(!output?.output_image)throw new Error('BiRefNet не вернула карту прозрачности');
- const logits=output.output_image[0].sigmoid();
- const maskData=logits.data;
- const dims=logits.dims||[];
+ const mask=output.output_image[0].sigmoid();
+ const maskData=mask.data,dims=mask.dims||[];
  const mh=dims[dims.length-2]||1024,mw=dims[dims.length-1]||1024;
  if(!maskData||maskData.length!==mw*mh)throw new Error('Неожиданный формат маски BiRefNet');
+ // Собираем маску один раз, а альфа-канал применяем через GPU-ускоренное canvas compositing.
  const maskCanvas=document.createElement('canvas');maskCanvas.width=mw;maskCanvas.height=mh;
  const maskCtx=maskCanvas.getContext('2d');
  const maskImage=maskCtx.createImageData(mw,mh);
  for(let i=0;i<maskData.length;i++){
-  const a=Math.max(0,Math.min(255,Math.round(maskData[i]*255))),p=i*4;
+  const p=i*4,a=Math.max(0,Math.min(255,Math.round(maskData[i]*255)));
   maskImage.data[p]=255;maskImage.data[p+1]=255;maskImage.data[p+2]=255;maskImage.data[p+3]=a;
  }
  maskCtx.putImageData(maskImage,0,0);
  const source=await createImageBitmap(file);
  const canvas=document.createElement('canvas');canvas.width=source.width;canvas.height=source.height;
- const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ const ctx=canvas.getContext('2d');
  ctx.drawImage(source,0,0);
  source.close?.();
- const scaledMask=document.createElement('canvas');scaledMask.width=canvas.width;scaledMask.height=canvas.height;
- const sm=scaledMask.getContext('2d');sm.drawImage(maskCanvas,0,0,canvas.width,canvas.height);
- const alpha=sm.getImageData(0,0,canvas.width,canvas.height).data;
- const image=ctx.getImageData(0,0,canvas.width,canvas.height);
- for(let i=0;i<canvas.width*canvas.height;i++)image.data[i*4+3]=Math.round(image.data[i*4+3]*alpha[i*4+3]/255);
- ctx.putImageData(image,0,0);
- return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Не удалось создать PNG')),'image/png'));
-}
-function colorDistance(data,i,color){
- const dr=data[i]-color[0],dg=data[i+1]-color[1],db=data[i+2]-color[2];
- return Math.sqrt((dr*dr+dg*dg+db*db)/3);
-}
-async function removeByEdgeColor(file){
- const img=await createImageBitmap(file);
- const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
- const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);
- img.close?.();
- const w=canvas.width,h=canvas.height,n=w*h;
- if(n>18000000)throw new Error('Изображение слишком большое для цветового режима (более 18 Мп). Уменьшите размер или используйте AI.');
- const image=ctx.getImageData(0,0,w,h),d=image.data;
- const hex=$('bgColor').value, color=[parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)];
- const tolerance=Number($('tolerance').value),soft=Number($('softness').value),limit=tolerance+soft;
- const edgeBarrier=Number($('edgeBarrier').value);
- const visited=new Uint8Array(n),stack=new Int32Array(n);let head=0,tail=0;
- const edgeDiff=(a,b)=>{
-  const p=a*4,q=b*4,dr=d[p]-d[q],dg=d[p+1]-d[q+1],db=d[p+2]-d[q+2];
-  return Math.sqrt((dr*dr+dg*dg+db*db)/3);
- };
- const push=(i,from=-1)=>{
-  if(i<0||i>=n||visited[i]||colorDistance(d,i*4,color)>limit)return;
-  // Не пересекаем резкие локальные перепады цвета: это защищает контур упаковки.
-  if(from!==-1&&edgeDiff(from,i)>edgeBarrier)return;
-  visited[i]=1;stack[tail++]=i;
- };
- for(let x=0;x<w;x++){push(x);push((h-1)*w+x)}
- for(let y=1;y<h-1;y++){push(y*w);push(y*w+w-1)}
- while(head<tail){
-  const i=stack[head++],x=i%w,y=(i/w)|0;
-  if(x>0)push(i-1,i);if(x<w-1)push(i+1,i);if(y>0)push(i-w,i);if(y<h-1)push(i+w,i);
- }
- const keep=$('keepShadows').checked;
- for(let i=0;i<n;i++)if(visited[i]){
-  const dist=colorDistance(d,i*4,color);
-  let alpha=0;
-  if(keep&&dist>tolerance*.28)alpha=Math.min(0.78,Math.max(0,(dist-tolerance*.28)/Math.max(1,tolerance*.9))*.72);
-  else if(soft>0&&dist>tolerance)alpha=Math.min(1,(dist-tolerance)/soft);
-  d[i*4+3]=Math.round(d[i*4+3]*alpha);
- }
- ctx.putImageData(image,0,0);
- return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Не удалось создать PNG')),'image/png'));
+ ctx.globalCompositeOperation='destination-in';
+ ctx.drawImage(maskCanvas,0,0,canvas.width,canvas.height);
+ ctx.globalCompositeOperation='source-over';
+ return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Не удалось создать PNG')),'image/png'));
 }
 async function processOne(item){
  item.state='processing';item.progress=2;item.error=null;render();stats();
  try{
-  let blob;
-  if($('mode').value==='color'){
-   log('Удаляю фон по цвету, от границ изображения…');
-   blob=await removeByEdgeColor(item.file);
-  }else{
   item.progress=8;render();
-  blob=await removeWithBiRefNet(item.file);
+  const blob=await removeWithBiRefNet(item.file);
   item.progress=96;render();
-  }
   if(!(blob instanceof Blob)||!blob.size)throw new Error('Модель не вернула изображение');
   item.result=blob;item.state='done';item.progress=100;item.error=null;item.resultUrl=URL.createObjectURL(blob);
  }catch(err){
@@ -228,11 +163,6 @@ async function downloadZip(){
  }catch(err){log('Ошибка создания ZIP: '+(err?.message||String(err)))}
  finally{zipBusy=false;stats()}
 }
-$('mode').addEventListener('change',()=>{$('colorSettings').hidden=$('mode').value!=='color';$('aiSettings').hidden=$('mode').value!=='ai';});
-$('pickColor').addEventListener('click',async()=>{if(!window.EyeDropper){log('Пипетка не поддерживается этим браузером. Выберите цвет вручную.');return}try{const picked=await new EyeDropper().open();$('bgColor').value=picked.sRGBHex;log('Выбран цвет фона: '+picked.sRGBHex)}catch(e){if(e.name!=='AbortError')log('Не удалось открыть пипетку: '+e.message)}});
-$('tolerance').addEventListener('input',e=>$('toleranceValue').textContent=e.target.value);
-$('softness').addEventListener('input',e=>$('softnessValue').textContent=e.target.value);
-$('edgeBarrier').addEventListener('input',e=>$('edgeBarrierValue').textContent=e.target.value);
 $('files').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
 $('drop').addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});
 $('drop').addEventListener('dragleave',()=> $('drop').classList.remove('over'));
