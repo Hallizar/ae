@@ -27,10 +27,10 @@
 <label style="display:flex;align-items:center;gap:8px"><input id="keepShadows" type="checkbox" checked style="width:auto"> Сохранять мягкие тени</label>
 <p class="hint" style="margin:2px 0">Удаляются только похожие на выбранный цвет пиксели, соединённые с краями. Защита контуров препятствует переходу через резкие границы предмета. Если белая поверхность сливается с фоном без видимой границы, может потребоваться ручная маска.</p>
 </div>
-<div id="aiSettings" hidden><label for="model">AI-модель</label><select id="model"><option value="isnet_quint8">ISNet Quantized · меньше памяти</option><option value="isnet_fp16" selected>ISNet FP16 · баланс качества и скорости</option><option value="isnet">ISNet · максимальная точность</option></select></div>
+<div id="aiSettings" hidden><label for="model">AI-модель</label><select id="model"><option value="lite" selected>BiRefNet Lite · 123 MB · быстрее загрузка</option><option value="full">BiRefNet · 520 MB · полная модель</option></select><p class="hint" style="margin:5px 0 0">Модель загружается один раз и затем кэшируется браузером. Для WebGPU желательно использовать Chrome или Edge с поддержкой WebGPU.</p></div>
 </div>
 <div class="section">УПРАВЛЕНИЕ</div><div class="actions"><button class="btn primary" id="start" disabled>Удалить фон у всех ↗</button><button class="btn" id="stop" disabled>Остановить после текущего</button><button class="btn" id="zip" disabled>Скачать готовые PNG архивом ZIP</button><button class="btn secondary" id="retry" disabled>Повторить ошибки</button></div>
-<div class="notice">Обработка выполняется локально в браузере. Режим по цвету не требует AI-модели и может работать без её загрузки. AI-режиму нужен интернет для загрузки модели.</div>
+<div class="notice">Обработка выполняется локально в браузере. BiRefNet загружается с Hugging Face при первом запуске; изображения не отправляются на сервер. Lite занимает около 123 MB, полная модель — около 520 MB.</div>
 <div class="section">СОСТОЯНИЕ</div><div class="log" id="log" aria-live="polite">Добавьте изображения, чтобы начать.</div>
 <p class="hint">Цветовой режим удаляет только области выбранного цвета, связанные с краями изображения. ZIP содержит только успешно обработанные PNG. Можно скачать отдельный PNG или открыть предпросмотр результата.</p></aside>
 </div><div class="foot">HALLIZAR · BATCH IMAGE TOOLS</div></main>
@@ -76,26 +76,60 @@ function render(){
   details.append(name,meta,progress,actions);row.append(img,details,status);host.append(row);
  }
 }
+let birefnetRuntimePromise=null;
 async function loadEngine(){
- if(enginePromise)return enginePromise;
- log('Подключаю библиотеку AI. Затем браузер загрузит модель и WASM-файлы…');
- enginePromise=(async()=>{
-  const sources=[
-   'https://esm.sh/@imgly/background-removal@1.5.5?bundle',
-   'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm'
-  ];
-  let lastError;
-  for(const src of sources){
-   try{
-    const mod=await import(src);
-    const fn=mod.removeBackground||mod.default;
-    if(typeof fn!=='function')throw new Error('CDN загрузил пакет, но функция removeBackground отсутствует');
-    return fn;
-   }catch(err){lastError=err;console.warn('Background removal CDN failed:',src,err)}
+ if(birefnetRuntimePromise)return birefnetRuntimePromise;
+ log('Загружаю BiRefNet и процессор изображения. При первом запуске это может занять время…');
+ birefnetRuntimePromise=(async()=>{
+  const {AutoModel,AutoProcessor,RawImage}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2');
+  const modelId=$('model').value==='full'?'wonfy/BiRefNet-ONNX-webgpu':'wonfy/BiRefNet_lite-ONNX-webgpu';
+  const options={device:navigator.gpu?'webgpu':'wasm',dtype:'fp32',model_file_name:'model_fp16'};
+  let model;
+  try{
+   model=await AutoModel.from_pretrained(modelId,options);
+  }catch(err){
+   if(options.device!=='webgpu')throw err;
+   console.warn('WebGPU unavailable for this model; trying WASM:',err);
+   log('WebGPU не запустился. Пробую резервный CPU/WASM-режим…');
+   model=await AutoModel.from_pretrained(modelId,{device:'wasm',dtype:'fp32',model_file_name:'model_fp16'});
   }
-  throw new Error('Не удалось загрузить AI-библиотеку с двух CDN. Проверьте подключение, блокировщик рекламы или антивирус. Детали: '+(lastError?.message||String(lastError)));
- })().catch(err=>{enginePromise=null;throw err});
- return enginePromise;
+  const processor=await AutoProcessor.from_pretrained(modelId);
+  return {model,processor,RawImage,modelId};
+ })().catch(err=>{birefnetRuntimePromise=null;throw err});
+ return birefnetRuntimePromise;
+}
+async function removeWithBiRefNet(file){
+ const {model,processor,RawImage}=await loadEngine();
+ log('BiRefNet анализирует изображение…');
+ const raw=await RawImage.fromBlob(file);
+ const {pixel_values}=await processor(raw);
+ const output=await model({input_image:pixel_values});
+ if(!output?.output_image)throw new Error('BiRefNet не вернула карту прозрачности');
+ const logits=output.output_image[0].sigmoid();
+ const maskData=logits.data;
+ const dims=logits.dims||[];
+ const mh=dims[dims.length-2]||1024,mw=dims[dims.length-1]||1024;
+ if(!maskData||maskData.length!==mw*mh)throw new Error('Неожиданный формат маски BiRefNet');
+ const maskCanvas=document.createElement('canvas');maskCanvas.width=mw;maskCanvas.height=mh;
+ const maskCtx=maskCanvas.getContext('2d');
+ const maskImage=maskCtx.createImageData(mw,mh);
+ for(let i=0;i<maskData.length;i++){
+  const a=Math.max(0,Math.min(255,Math.round(maskData[i]*255))),p=i*4;
+  maskImage.data[p]=255;maskImage.data[p+1]=255;maskImage.data[p+2]=255;maskImage.data[p+3]=a;
+ }
+ maskCtx.putImageData(maskImage,0,0);
+ const source=await createImageBitmap(file);
+ const canvas=document.createElement('canvas');canvas.width=source.width;canvas.height=source.height;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ ctx.drawImage(source,0,0);
+ source.close?.();
+ const scaledMask=document.createElement('canvas');scaledMask.width=canvas.width;scaledMask.height=canvas.height;
+ const sm=scaledMask.getContext('2d');sm.drawImage(maskCanvas,0,0,canvas.width,canvas.height);
+ const alpha=sm.getImageData(0,0,canvas.width,canvas.height).data;
+ const image=ctx.getImageData(0,0,canvas.width,canvas.height);
+ for(let i=0;i<canvas.width*canvas.height;i++)image.data[i*4+3]=Math.round(image.data[i*4+3]*alpha[i*4+3]/255);
+ ctx.putImageData(image,0,0);
+ return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Не удалось создать PNG')),'image/png'));
 }
 function colorDistance(data,i,color){
  const dr=data[i]-color[0],dg=data[i+1]-color[1],db=data[i+2]-color[2];
@@ -148,22 +182,9 @@ async function processOne(item){
    log('Удаляю фон по цвету, от границ изображения…');
    blob=await removeByEdgeColor(item.file);
   }else{
-  const removeBackground=await loadEngine();
-  blob=await removeBackground(item.file,{
-   model:$('model').value,
-   device:'cpu',
-   proxyToWorker:false,
-   debug:true,
-   output:{format:'image/png',quality:1},
-   progress:(key,current,total)=>{
-    if(total>0){
-     item.progress=Math.max(3,Math.min(96,Math.round(current/total*100)));
-     const row=[...$('items').children].find(el=>el.querySelector('.filename')?.textContent===item.file.name);
-     if(row){const fill=row.querySelector('.progress i');if(fill)fill.style.width=item.progress+'%'}
-     if(key.startsWith('fetch:'))log('Загрузка AI-модели: '+key.replace('fetch:','')+' · '+Math.round(current/total*100)+'%');
-    }
-   }
-  });
+  item.progress=8;render();
+  blob=await removeWithBiRefNet(item.file);
+  item.progress=96;render();
   }
   if(!(blob instanceof Blob)||!blob.size)throw new Error('Модель не вернула изображение');
   item.result=blob;item.state='done';item.progress=100;item.error=null;item.resultUrl=URL.createObjectURL(blob);
